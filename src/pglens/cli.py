@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import json
+
 import click
 
 from pglens import __version__
 from pglens.connection import connect, fetch_all
 from pglens.credentials import CredentialError, describe_dsn, mask_dsn, resolve_dsn
+from pglens.ingest import fetch_stats, summarize
+from pglens.rank import available_rankers, rank
 
 
 @click.group(help="PGLens — Postgres slow-query reporter (read-only).")
@@ -42,6 +46,79 @@ def doctor(dsn: str | None) -> None:
     finally:
         if conn is not None:
             conn.close()
+
+
+@main.command(help="Rank slow queries from pg_stat_statements.")
+@click.option("--dsn", default=None, help="Connection DSN (defaults to PGLENS_DSN / PG* env vars).")
+@click.option(
+    "--by",
+    "by",
+    type=click.Choice(available_rankers()),
+    default="total",
+    show_default=True,
+    help="Ranking metric.",
+)
+@click.option("--top", type=int, default=20, show_default=True, help="Number of rows to show.")
+@click.option("--limit", type=int, default=None, help="Cap rows fetched from pg_stat_statements.")
+@click.option("--json", "as_json", is_flag=True, help="Emit machine-readable JSON instead of a table.")
+def report(dsn: str | None, by: str, top: int, limit: int | None, as_json: bool) -> None:
+    """Pull pg_stat_statements, rank by the chosen metric, print a table or JSON."""
+    try:
+        resolved = resolve_dsn(dsn)
+    except CredentialError as exc:
+        click.echo(f"[FAIL] {exc}")
+        raise SystemExit(2)
+
+    conn = None
+    try:
+        conn = connect(resolved)
+        stats = fetch_stats(conn, limit=limit)
+    except Exception as exc:  # noqa: BLE001
+        click.echo(f"[FAIL] could not query pg_stat_statements: {exc}")
+        raise SystemExit(1)
+    finally:
+        if conn is not None:
+            conn.close()
+
+    summary = summarize(stats)
+    ranked = rank(stats, by=by, top=top)
+
+    if as_json:
+        payload = {
+            "rank_by": by,
+            "summary": summary,
+            "rows": [
+                {
+                    "query": r.query,
+                    "calls": r.calls,
+                    "total_ms": r.total_ms,
+                    "mean_ms": r.mean_ms,
+                    "min_ms": r.min_ms,
+                    "max_ms": r.max_ms,
+                    "rows": r.rows,
+                    "cache_hit_ratio": r.cache_hit_ratio,
+                    "iops": r.iops,
+                }
+                for r in ranked
+            ],
+        }
+        click.echo(json.dumps(payload, indent=2))
+        return
+
+    # Human-readable table
+    click.echo(f"Ranking by: {by}  |  {summary['queries']} queries, "
+               f"{summary['total_calls']} calls, "
+               f"{summary['total_time_seconds']:.2f}s total")
+    click.echo("-" * 78)
+    click.echo(f"{'#':>3} {'calls':>7} {'total_ms':>10} {'mean_ms':>9} "
+               f"{'rows':>8} {'iops':>7}  query")
+    click.echo("-" * 78)
+    for i, r in enumerate(ranked, start=1):
+        preview = r.query.replace("\n", " ")[:60]
+        click.echo(
+            f"{i:>3} {r.calls:>7} {r.total_ms:>10.1f} {r.mean_ms:>9.2f} "
+            f"{r.rows:>8} {r.iops:>7}  {preview}"
+        )
 
 
 if __name__ == "__main__":
