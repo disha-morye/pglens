@@ -9,6 +9,7 @@ import click
 from pglens import __version__
 from pglens.connection import connect, fetch_all
 from pglens.credentials import CredentialError, describe_dsn, mask_dsn, resolve_dsn
+from pglens.explain import captures_to_json, captures_from_json, capture_top_n, diff_plan_files
 from pglens.ingest import fetch_stats, summarize
 from pglens.rank import available_rankers, rank
 
@@ -118,6 +119,90 @@ def report(dsn: str | None, by: str, top: int, limit: int | None, as_json: bool)
         click.echo(
             f"{i:>3} {r.calls:>7} {r.total_ms:>10.1f} {r.mean_ms:>9.2f} "
             f"{r.rows:>8} {r.iops:>7}  {preview}"
+        )
+
+
+@main.command(help="Capture EXPLAIN plans for top-N slowest queries.")
+@click.option("--dsn", default=None, help="Connection DSN (defaults to PGLENS_DSN / PG* env vars).")
+@click.option(
+    "--by",
+    "by",
+    type=click.Choice(available_rankers()),
+    default="total",
+    show_default=True,
+    help="Ranking metric.",
+)
+@click.option("--top", type=int, default=10, show_default=True, help="Number of queries for plans.")
+@click.option("--limit", type=int, default=None, help="Cap rows fetched from pg_stat_statements.")
+@click.option("--output", default=None, help="Write plans JSON to this file (else stdout).")
+def explain(
+    dsn: str | None,
+    by: str,
+    top: int,
+    limit: int | None,
+    output: str | None,
+) -> None:
+    """Capture read-only EXPLAIN plans for the top-N ranked slow queries."""
+    try:
+        resolved = resolve_dsn(dsn)
+    except CredentialError as exc:
+        click.echo(f"[FAIL] {exc}")
+        raise SystemExit(2)
+
+    conn = None
+    try:
+        conn = connect(resolved)
+        stats = fetch_stats(conn, limit=limit)
+        ranked = rank(stats, by=by, top=top)
+        captures = capture_top_n(conn, ranked, top_n=top)
+    except Exception as exc:  # noqa: BLE001 - report, don't traceback
+        click.echo(f"[FAIL] could not capture plans: {exc}")
+        raise SystemExit(1)
+    finally:
+        if conn is not None:
+            conn.close()
+
+    payload = captures_to_json(captures)
+    if output:
+        with open(output, "w", encoding="utf-8") as fh:
+            fh.write(payload)
+        click.echo(f"Wrote {len(captures)} plan(s) to {output}")
+        return
+    click.echo(payload)
+
+
+@main.command(name="plans-diff", help="Diff two plan capture files produced by `pglens explain --output`.")
+@click.argument("old_file")
+@click.argument("new_file")
+def plans_diff(old_file: str, new_file: str) -> None:
+    """Show cost/rows drift and unmatched queries between two plan files."""
+    try:
+        with open(old_file, "r", encoding="utf-8") as fh:
+            old_text = fh.read()
+        with open(new_file, "r", encoding="utf-8") as fh:
+            new_text = fh.read()
+        old_caps = captures_from_json(old_text)
+        new_caps = captures_from_json(new_text)
+    except Exception as exc:  # noqa: BLE001 - report, don't traceback
+        click.echo(f"[FAIL] could not read plan file(s): {exc}")
+        raise SystemExit(2)
+
+    diffs = diff_plan_files(old_caps, new_caps)
+    if not diffs:
+        click.echo("No plans to diff.")
+        return
+    for entry in diffs:
+        missing = entry.get("missing_in")
+        if missing:
+            click.echo(f"{entry['key']}: missing in {missing}")
+            continue
+        summary = entry.get("summary", {})
+        cost_delta = summary.get("cost_delta")
+        cost_delta_text = f"{cost_delta:.2f}" if cost_delta is not None else "n/a"
+        click.echo(
+            f"{entry['key']}: identical={summary.get('identical')} "
+            f"cost_delta={cost_delta_text} "
+            f"+{summary.get('lines_added', 0)}/-{summary.get('lines_removed', 0)}"
         )
 
 

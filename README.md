@@ -6,7 +6,7 @@ Domain: Data / Database | Stack: Python, psycopg, Jupyter-free CLI
 
 - [x] M1: scaffold, connection + credential handling (env/DSN), safe read-only guard
 - [x] M2: pg_stat_statements ingestion + ranking algorithms (mean, total, calls-weighted)
-- [ ] M3: EXPLAIN plan capture for top-N queries, text diff between plans
+- [x] M3: EXPLAIN plan capture for top-N queries, text diff between plans
 - [ ] M4: rule-based advisor (missing-index heuristics, seq-scan flags, bloat estimate)
 - [ ] M5: Markdown + HTML report rendering (tables, collapsible plans)
 - [ ] M6: snapshot mode — store baseline, compare next run (regression list)
@@ -30,8 +30,22 @@ Run the CLI with `pglens` command. For example:
 - `pglens doctor` - verify connectivity and read-only mode
 - `pglens report --by mean --top 10` - show top 10 queries by mean execution time
 - `pglens report --by total --json --top 5` - get JSON output of top 5 queries by total time
+- `pglens explain --by mean --top 5 --output plans.json` - capture read-only EXPLAIN plans for the top 5 queries (JSON file)
+- `pglens plans-diff old.json new.json` - diff two plan captures (cost/rows drift, unmatched queries)
 
-See `pglens report --help` for all available options.
+See `pglens report --help` and `pglens explain --help` for all available options.
+
+## Usage (M3) — EXPLAIN plans
+
+```bash
+pglens explain --by total --top 10 --output plans.json   # capture plans, write JSON
+pglens plans-diff plans.json plans_v2.json               # diff two captures
+```
+
+Plans are captured with plain `EXPLAIN (FORMAT TEXT)` only — never
+`EXPLAIN ANALYZE` (which *executes* the statement). Server-side parameter
+placeholders (`$1`, `$2` ...) are substituted with `NULL` *outside* string
+literals so the planner can produce a plan.
 
 ## Usage (M1)
 
