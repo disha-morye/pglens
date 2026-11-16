@@ -8,7 +8,7 @@ Domain: Data / Database | Stack: Python, psycopg, Jupyter-free CLI
 - [x] M2: pg_stat_statements ingestion + ranking algorithms (mean, total, calls-weighted)
 - [x] M3: EXPLAIN plan capture for top-N queries, text diff between plans
 - [x] M4: rule-based advisor (missing-index heuristics, seq-scan flags, bloat estimate) — generated via `pglens advise`
-- [ ] M5: Markdown + HTML report rendering (tables, collapsible plans)
+- [x] M5: Markdown + HTML report rendering (tables, collapsible plans) — `pglens render --format markdown|html`
 - [ ] M6: snapshot mode — store baseline, compare next run (regression list)
 - [ ] M7: test suite green (mocked connection fixtures + real integration test w/ testcontainers optional)
 - [ ] M8: README with sample report, LICENSE, tag v1.0.0
@@ -46,6 +46,20 @@ Plans are captured with plain `EXPLAIN (FORMAT TEXT)` only — never
 `EXPLAIN ANALYZE` (which *executes* the statement). Server-side parameter
 placeholders (`$1`, `$2` ...) are substituted with `NULL` *outside* string
 literals so the planner can produce a plan.
+
+## Usage (M5) — Report rendering
+
+```bash
+pglens render --by total --top 10 > report.md        # Markdown report to stdout
+pglens render --format html --output report.html     # self-contained HTML page
+pglens render --plans plans.json --format html       # reuse a saved plan capture
+```
+
+The report combines a summary header (queries tracked, calls, total time,
+rows, disk block reads), a ranked top-N query table, advisor recommendations
+grouped by severity, and EXPLAIN plans — collapsible `<details>` blocks in
+HTML, fenced code blocks in Markdown. The HTML output is self-contained
+(inline CSS, no external assets) and escapes all dynamic content.
 
 ## Usage (M4) — Advisor
 

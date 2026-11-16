@@ -13,6 +13,7 @@ from pglens.advisor import Advice, format_advice, generate_advice
 from pglens.explain import captures_to_json, captures_from_json, capture_top_n, diff_plan_files
 from pglens.ingest import fetch_stats, summarize
 from pglens.rank import available_rankers, rank
+from pglens.render import build_report_context, render
 
 
 @click.group(help="PGLens — Postgres slow-query reporter (read-only).")
@@ -205,6 +206,74 @@ def plans_diff(old_file: str, new_file: str) -> None:
             f"cost_delta={cost_delta_text} "
             f"+{summary.get('lines_added', 0)}/-{summary.get('lines_removed', 0)}"
         )
+
+
+@main.command(name="render", help="Render an annotated Markdown or HTML slow-query report.")
+@click.option("--dsn", default=None, help="Connection DSN (defaults to PGLENS_DSN / PG* env vars).")
+@click.option(
+    "--by",
+    "by",
+    type=click.Choice(available_rankers()),
+    default="total",
+    show_default=True,
+    help="Ranking metric used for the report table.",
+)
+@click.option("--top", type=int, default=10, show_default=True, help="Number of queries to include.")
+@click.option("--limit", type=int, default=None, help="Cap rows fetched from pg_stat_statements.")
+@click.option("--plans", "plans_file", default=None, help="Path to JSON plan file (skip live EXPLAIN).")
+@click.option(
+    "--format",
+    "fmt",
+    type=click.Choice(["markdown", "html"]),
+    default="markdown",
+    show_default=True,
+    help="Report format.",
+)
+@click.option("--output", default=None, help="Write the report to this file (else stdout).")
+def render_report(
+    dsn: str | None,
+    by: str,
+    top: int,
+    limit: int | None,
+    plans_file: str | None,
+    fmt: str,
+    output: str | None,
+) -> None:
+    """Pull stats, capture/load plans, run the advisor, emit the report."""
+    try:
+        resolved = resolve_dsn(dsn)
+    except CredentialError as exc:
+        click.echo(f"[FAIL] {exc}")
+        raise SystemExit(2)
+
+    conn = None
+    try:
+        conn = connect(resolved)
+        stats = fetch_stats(conn, limit=limit)
+        ranked = rank(stats, by=by, top=top)
+        if plans_file:
+            with open(plans_file, "r", encoding="utf-8") as fh:
+                captures = captures_from_json(fh.read())
+        else:
+            captures = capture_top_n(conn, ranked, top_n=top)
+    except Exception as exc:  # noqa: BLE001 - report, don't traceback
+        click.echo(f"[FAIL] could not build report data: {exc}")
+        raise SystemExit(1)
+    finally:
+        if conn is not None:
+            conn.close()
+
+    summary = summarize(stats)
+    advice = generate_advice(stats, captures)
+    ctx = build_report_context(summary, ranked, advice, captures, by=by)
+    text = render(ctx, fmt)
+
+    if output:
+        with open(output, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        click.echo(f"Wrote {fmt} report to {output}")
+        return
+    click.echo(text, nl=False)
 
 
 @main.command(name="advise", help="Run rule-based advisor on pg_stat_statements + optional plans.")
