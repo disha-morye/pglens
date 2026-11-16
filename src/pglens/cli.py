@@ -9,6 +9,7 @@ import click
 from pglens import __version__
 from pglens.connection import connect, fetch_all
 from pglens.credentials import CredentialError, describe_dsn, mask_dsn, resolve_dsn
+from pglens.advisor import Advice, format_advice, generate_advice
 from pglens.explain import captures_to_json, captures_from_json, capture_top_n, diff_plan_files
 from pglens.ingest import fetch_stats, summarize
 from pglens.rank import available_rankers, rank
@@ -204,6 +205,56 @@ def plans_diff(old_file: str, new_file: str) -> None:
             f"cost_delta={cost_delta_text} "
             f"+{summary.get('lines_added', 0)}/-{summary.get('lines_removed', 0)}"
         )
+
+
+@main.command(name="advise", help="Run rule-based advisor on pg_stat_statements + optional plans.")
+@click.option("--dsn", default=None, help="Connection DSN (defaults to PGLENS_DSN / PG* env vars).")
+@click.option(
+    "--by",
+    "by",
+    type=click.Choice(available_rankers()),
+    default="total",
+    show_default=True,
+    help="Ranking metric used to select top queries.",
+)
+@click.option("--top", type=int, default=10, show_default=True, help="Number of top queries to analyze.")
+@click.option("--limit", type=int, default=None, help="Cap rows fetched from pg_stat_statements.")
+@click.option("--plans", "plans_file", default=None, help="Path to JSON plan file (skip live EXPLAIN).")
+@click.option("--json", "as_json", is_flag=True, help="Emit machine-readable JSON instead of text.")
+def advise(
+    dsn: str | None,
+    by: str,
+    top: int,
+    limit: int | None,
+    plans_file: str | None,
+    as_json: bool,
+) -> None:
+    """Analyze stats (+ plans) and print index/seq-scan/bloat recommendations."""
+    try:
+        resolved = resolve_dsn(dsn)
+    except CredentialError as exc:
+        click.echo(f"[FAIL] {exc}")
+        raise SystemExit(2)
+
+    conn = None
+    try:
+        conn = connect(resolved)
+        stats = fetch_stats(conn, limit=limit)
+        if plans_file:
+            with open(plans_file, "r", encoding="utf-8") as fh:
+                captures = captures_from_json(fh.read())
+        else:
+            ranked = rank(stats, by=by, top=top)
+            captures = capture_top_n(conn, ranked, top_n=top)
+    except Exception as exc:  # noqa: BLE001 - report, don't traceback
+        click.echo(f"[FAIL] could not analyze data: {exc}")
+        raise SystemExit(1)
+    finally:
+        if conn is not None:
+            conn.close()
+
+    advice = generate_advice(stats, captures)
+    click.echo(format_advice(advice, as_json=as_json))
 
 
 if __name__ == "__main__":

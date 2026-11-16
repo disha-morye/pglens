@@ -7,7 +7,7 @@ Domain: Data / Database | Stack: Python, psycopg, Jupyter-free CLI
 - [x] M1: scaffold, connection + credential handling (env/DSN), safe read-only guard
 - [x] M2: pg_stat_statements ingestion + ranking algorithms (mean, total, calls-weighted)
 - [x] M3: EXPLAIN plan capture for top-N queries, text diff between plans
-- [ ] M4: rule-based advisor (missing-index heuristics, seq-scan flags, bloat estimate)
+- [x] M4: rule-based advisor (missing-index heuristics, seq-scan flags, bloat estimate) — generated via `pglens advise`
 - [ ] M5: Markdown + HTML report rendering (tables, collapsible plans)
 - [ ] M6: snapshot mode — store baseline, compare next run (regression list)
 - [ ] M7: test suite green (mocked connection fixtures + real integration test w/ testcontainers optional)
@@ -46,6 +46,20 @@ Plans are captured with plain `EXPLAIN (FORMAT TEXT)` only — never
 `EXPLAIN ANALYZE` (which *executes* the statement). Server-side parameter
 placeholders (`$1`, `$2` ...) are substituted with `NULL` *outside* string
 literals so the planner can produce a plan.
+
+## Usage (M4) — Advisor
+
+```bash
+pglens advise --by total --top 10                        # analyze top-10 by total time, capture plans live
+pglens advise --by mean --top 5 --plans plans.json       # use pre-captured plans file
+pglens advise --json                                     # machine-readable output
+```
+
+Three advisor rules run on each query:
+
+1. **missing_index** — slow, frequently-called queries (default: ≥1 s total, ≥10 calls) are flagged; severity rises when the plan shows a Seq Scan or the WHERE clause has multiple equality predicates.
+2. **seq_scan** — EXPLAIN plans containing `Seq Scan on <table>` are flagged; severity drops to low when an index scan is also present (hybrid plan).
+3. **bloat** — tables whose disk block reads exceed the expected page count by >5× are flagged for VACUUM/ANALYZE.
 
 ## Usage (M1)
 

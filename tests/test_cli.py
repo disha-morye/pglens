@@ -114,3 +114,10 @@ def test_doctor_success():
     assert result.exit_code == 0
     assert "connected (read-only)" in result.output
     assert "p@localhost" not in result.output
+
+
+def test_advise_help():
+    runner = CliRunner()
+    result = runner.invoke(main, ["advise", "--help"])
+    assert result.exit_code == 0
+    assert "advisor" in result.output.lower() or "recommend" in result.output.lower()
