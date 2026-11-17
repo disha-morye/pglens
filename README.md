@@ -10,7 +10,7 @@ Domain: Data / Database | Stack: Python, psycopg, Jupyter-free CLI
 - [x] M4: rule-based advisor (missing-index heuristics, seq-scan flags, bloat estimate) — generated via `pglens advise`
 - [x] M5: Markdown + HTML report rendering (tables, collapsible plans) — `pglens render --format markdown|html`
 - [x] M6: snapshot mode — store baseline, compare next run (regression list) — `pglens snapshot` / `pglens compare` / `pglens regress`
-- [ ] M7: test suite green (mocked connection fixtures + real integration test w/ testcontainers optional)
+- [x] M7: test suite green (mocked connection fixtures + real integration test w/ testcontainers optional) — `./venv/bin/pytest -q` (106 passed, 1 skipped w/o Docker)
 - [ ] M8: README with sample report, LICENSE, tag v1.0.0
 
 ## Project description
