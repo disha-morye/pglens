@@ -14,6 +14,7 @@ from pglens.explain import captures_to_json, captures_from_json, capture_top_n, 
 from pglens.ingest import fetch_stats, summarize
 from pglens.rank import available_rankers, rank
 from pglens.render import build_report_context, render
+from pglens.snapshot import build_snapshot, read_snapshot, write_snapshot, format_regressions, compare_snapshots, snapshot_to_json
 
 
 @click.group(help="PGLens — Postgres slow-query reporter (read-only).")
@@ -206,6 +207,97 @@ def plans_diff(old_file: str, new_file: str) -> None:
             f"cost_delta={cost_delta_text} "
             f"+{summary.get('lines_added', 0)}/-{summary.get('lines_removed', 0)}"
         )
+
+
+@main.command(name="snapshot", help="Save current pg_stat_statements state as a baseline snapshot.")
+@click.option("--dsn", default=None, help="Connection DSN (defaults to PGLENS_DSN / PG* env vars).")
+@click.option("--output", default="baseline.json", show_default=True, help="Path to write JSON snapshot.")
+def snapshot(dsn: str | None, output: str) -> None:
+    """Capture current stats and write a baseline snapshot to *output*."""
+    try:
+        resolved = resolve_dsn(dsn)
+    except CredentialError as exc:
+        click.echo(f"[FAIL] {exc}")
+        raise SystemExit(2)
+
+    conn = None
+    try:
+        conn = connect(resolved)
+        stats = fetch_stats(conn)
+        snapshots = build_snapshot(stats)
+        with open(output, "w", encoding="utf-8") as fh:
+            fh.write(snapshot_to_json(snapshots))
+        click.echo(f"Snapshot saved to {output} ({len(snapshots)} queries)")
+    except Exception as exc:  # noqa: BLE001 - report, don't traceback
+        click.echo(f"[FAIL] could not capture snapshot: {exc}")
+        raise SystemExit(1)
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def _capture_current(dsn: str | None):
+    """Connect, pull stats, and return QuerySnapshot list; raise SystemExit on failure."""
+    try:
+        resolved = resolve_dsn(dsn)
+    except CredentialError as exc:
+        click.echo(f"[FAIL] {exc}")
+        raise SystemExit(2)
+
+    conn = None
+    try:
+        conn = connect(resolved)
+        stats = fetch_stats(conn)
+    except Exception as exc:  # noqa: BLE001 - report, don't traceback
+        click.echo(f"[FAIL] could not capture latest stats: {exc}")
+        raise SystemExit(1)
+    finally:
+        if conn is not None:
+            conn.close()
+    return build_snapshot(stats)
+
+
+@main.command(name="compare", help="Compare latest run with a saved baseline snapshot.")
+@click.argument("baseline", type=click.Path(exists=True))
+@click.option("--dsn", default=None, help="Connection DSN (defaults to PGLENS_DSN / PG* env vars).")
+@click.option("--threshold", type=float, default=20.0, show_default=True,
+              help="Percent change threshold for regression detection.")
+@click.option("--json", "as_json", is_flag=True, help="Emit machine-readable JSON report.")
+def compare(baseline: str, dsn: str | None, threshold: float, as_json: bool) -> None:
+    """Compare latest pg_stat_statements state with *baseline* snapshot."""
+    try:
+        baseline_snap = read_snapshot(baseline)
+    except Exception as exc:  # noqa: BLE001
+        click.echo(f"[FAIL] could not read baseline: {exc}")
+        raise SystemExit(1)
+
+    current_snap = _capture_current(dsn)
+    report = compare_snapshots(baseline_snap, current_snap, threshold_percent=threshold)
+
+    if as_json:
+        click.echo(json.dumps(report, indent=2, default=str))
+        return
+    click.echo(format_regressions(report))
+
+
+@main.command(name="regress", help="Exit non-zero if any regressions exist (CI gate).")
+@click.argument("baseline", type=click.Path(exists=True))
+@click.option("--dsn", default=None, help="Connection DSN (defaults to PGLENS_DSN / PG* env vars).")
+@click.option("--threshold", type=float, default=20.0, show_default=True,
+              help="Percent change threshold for regression detection.")
+def regress(baseline: str, dsn: str | None, threshold: float) -> None:
+    """CI gate: compare latest run with *baseline*; exit 1 when regressions exist."""
+    try:
+        baseline_snap = read_snapshot(baseline)
+    except Exception as exc:  # noqa: BLE001
+        click.echo(f"[FAIL] could not read baseline: {exc}")
+        raise SystemExit(2)
+
+    current_snap = _capture_current(dsn)
+    report = compare_snapshots(baseline_snap, current_snap, threshold_percent=threshold)
+    click.echo(format_regressions(report))
+    if report["regressions"]:
+        raise SystemExit(1)
 
 
 @main.command(name="render", help="Render an annotated Markdown or HTML slow-query report.")
