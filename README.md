@@ -75,6 +75,26 @@ Three advisor rules run on each query:
 2. **seq_scan** — EXPLAIN plans containing `Seq Scan on <table>` are flagged; severity drops to low when an index scan is also present (hybrid plan).
 3. **bloat** — tables whose disk block reads exceed the expected page count by >5× are flagged for VACUUM/ANALYZE.
 
+## Usage (M6) — Snapshot / regression
+
+```bash
+pglens snapshot --output baseline.json          # capture current state as baseline
+pglens compare baseline.json                    # compare latest run vs baseline
+pglens compare baseline.json --threshold 15     # tighter threshold (15%)
+pglens regress baseline.json                    # CI gate: exit 1 if regressions found
+```
+
+Snapshots fingerprint each query by `queryid` (pg_stat_statements' stable
+identity), falling back to the literal-stripped query text. The compare step
+classifies each query as:
+
+- **regression** — per-call mean_ms or total_ms increased beyond the
+  threshold (default 20%).
+- **improvement** — decreased beyond the threshold.
+- **new** / **gone** — added or removed since the baseline.
+
+`pglens regress` is a CI gate: it exits 1 when any regressions exist.
+
 ## Usage (M1)
 
 ```bash
