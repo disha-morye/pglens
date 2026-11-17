@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PGLens Slow-Query Report</title>
+<style>
+:root { color-scheme: light dark; }
+body { font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+       max-width: 1100px; margin: 0 auto; padding: 2rem 1.25rem;
+       background: #0f172a; color: #e2e8f0; }
+h1, h2, h3 { color: #f8fafc; }
+h1 { border-bottom: 2px solid #334155; padding-bottom: .4rem; }
+code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: .9rem; }
+th, td { border: 1px solid #334155; padding: .45rem .6rem; text-align: left; }
+th { background: #1e293b; }
+tr:nth-child(even) td { background: #111c34; }
+.badge { display: inline-block; padding: .1rem .55rem; border-radius: 999px;
+         font-size: .8rem; font-weight: 700; }
+.badge-high { background: #7f1d1d; color: #fecaca; }
+.badge-medium { background: #7c2d12; color: #fed7aa; }
+.badge-low { background: #713f12; color: #fef08a; }
+.meta { color: #94a3b8; font-size: .85rem; }
+details { background: #1e293b; border: 1px solid #334155; border-radius: .5rem;
+          margin: .6rem 0; padding: .5rem 1rem; }
+summary { cursor: pointer; font-weight: 600; color: #7dd3fc; }
+pre { background: #020617; padding: .75rem; border-radius: .4rem; overflow-x: auto;
+      font-size: .8rem; }
+.plan-error { color: #fca5a5; }
+.kpi { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1rem 0; }
+.kpi div { background: #1e293b; border: 1px solid #334155; border-radius: .5rem;
+           padding: .6rem 1rem; min-width: 9rem; }
+.kpi strong { display: block; font-size: 1.25rem; color: #f8fafc; }
+</style>
+</head>
+<body>
+<h1>PGLens Slow-Query Report</h1>
+<p class="meta">Generated 2026-11-17 12:00 UTC · ranked by <code>total</code></p>
+<h2>Summary</h2>
+<div class="kpi"><div><strong>6</strong>queries tracked</div><div><strong>188869</strong>total calls</div><div><strong>6556.51s</strong>total time</div><div><strong>1633353</strong>rows returned</div><div><strong>1382905</strong>disk block reads</div></div>
+<h2>Top queries</h2>
+<table><thead><tr><th>#</th><th>calls</th><th>total_ms</th><th>mean_ms</th><th>rows</th><th>iops</th><th>cache_hit</th><th>query</th></tr></thead><tbody><tr><td>1</td><td>18432</td><td>2912440.0</td><td>158.00</td><td>921600</td><td>612000</td><td>96.8%</td><td><code>SELECT o.id, o.status, sum(oi.quantity * oi.unit_price) AS total FROM orders o JOIN order_items oi ON oi.order_id = o.i…</code></td></tr><tr><td>2</td><td>9204</td><td>1734120.0</td><td>188.40</td><td>410220</td><td>388000</td><td>96.2%</td><td><code>SELECT u.email, count(s.id) AS sessions FROM users u LEFT JOIN sessions s ON s.user_id = u.id AND s.started_at &gt; now() …</code></td></tr><tr><td>3</td><td>41230</td><td>822340.0</td><td>19.90</td><td>41230</td><td>8400</td><td>99.9%</td><td><code>UPDATE inventory SET stock = stock - $1 WHERE sku = $2 AND stock &gt;= $1</code></td></tr><tr><td>4</td><td>6100</td><td>512700.0</td><td>84.00</td><td>146400</td><td>245000</td><td>92.7%</td><td><code>SELECT date_trunc(&#x27;hour&#x27;, e.ts) AS hour, e.type, count(*) FROM events e WHERE e.tenant_id = $1 AND e.ts &gt; now() - inter…</code></td></tr><tr><td>5</td><td>25901</td><td>310900.0</td><td>12.00</td><td>25901</td><td>129505</td><td>95.2%</td><td><code>SELECT count(*) FROM orders WHERE status = &#x27;pending&#x27;</code></td></tr><tr><td>6</td><td>88002</td><td>264006.0</td><td>3.00</td><td>88002</td><td>0</td><td>100.0%</td><td><code>SELECT id, total_cents, created_at FROM orders WHERE id = $1</code></td></tr></tbody></table>
+<h2>Advisor recommendations</h2>
+<p class="meta">5 high · 6 medium · 3 low</p><ul><li><span class="badge badge-high">HIGH</span> <strong>bloat</strong> — <code>orders</code><br>Table &#x27;orders&#x27; shows 612000 blocks read vs 9217 expected (ratio 66.4x) — possible bloat, consider VACUUM/ANALYZE</li><li><span class="badge badge-high">HIGH</span> <strong>bloat</strong> — <code>order_items</code><br>Table &#x27;order_items&#x27; shows 612000 blocks read vs 9217 expected (ratio 66.4x) — possible bloat, consider VACUUM/ANALYZE</li><li><span class="badge badge-high">HIGH</span> <strong>bloat</strong> — <code>users</code><br>Table &#x27;users&#x27; shows 388000 blocks read vs 4103 expected (ratio 94.6x) — possible bloat, consider VACUUM/ANALYZE</li><li><span class="badge badge-high">HIGH</span> <strong>bloat</strong> — <code>sessions</code><br>Table &#x27;sessions&#x27; shows 388000 blocks read vs 4103 expected (ratio 94.6x) — possible bloat, consider VACUUM/ANALYZE</li><li><span class="badge badge-high">HIGH</span> <strong>bloat</strong> — <code>events</code><br>Table &#x27;events&#x27; shows 245000 blocks read vs 1465 expected (ratio 167.2x) — possible bloat, consider VACUUM/ANALYZE</li><li><span class="badge badge-medium">MEDIUM</span> <strong>missing_index</strong> — <code>-8213450987123456789</code><br>missing_index: Query called 18432x with 2912440ms total time — consider adding an index on filtered columns</li><li><span class="badge badge-medium">MEDIUM</span> <strong>missing_index</strong> — <code>3301928475612093847</code><br>missing_index: Query called 9204x with 1734120ms total time — consider adding an index on filtered columns</li><li><span class="badge badge-medium">MEDIUM</span> <strong>missing_index</strong> — <code>-9988776655443322110</code><br>missing_index: Query called 25901x with 310900ms total time — consider adding an index on filtered columns</li><li><span class="badge badge-medium">MEDIUM</span> <strong>seq_scan</strong> — <code>-8213450987123456789</code><br>Sequential scan on table &#x27;order_items&#x27; — consider an index</li><li><span class="badge badge-medium">MEDIUM</span> <strong>seq_scan</strong> — <code>3301928475612093847</code><br>Sequential scan on table &#x27;sessions&#x27; — consider an index</li><li><span class="badge badge-medium">MEDIUM</span> <strong>seq_scan</strong> — <code>-9988776655443322110</code><br>Sequential scan on table &#x27;orders&#x27; — consider an index</li><li><span class="badge badge-low">LOW</span> <strong>missing_index</strong> — <code>-1102938475612938475</code><br>missing_index: Query called 41230x with 822340ms total time — consider adding an index on filtered columns</li><li><span class="badge badge-low">LOW</span> <strong>missing_index</strong> — <code>7766554433221122110</code><br>missing_index: Query called 6100x with 512700ms total time — consider adding an index on filtered columns</li><li><span class="badge badge-low">LOW</span> <strong>missing_index</strong> — <code>1234567890123456789</code><br>missing_index: Query called 88002x with 264006ms total time — consider adding an index on filtered columns</li></ul>
+<h2>EXPLAIN plans</h2>
+<details><summary>Query 1 — -8213450987123456789</summary><p><code>SELECT o.id, o.status, sum(oi.quantity * oi.unit_price) AS total FROM orders o JOIN order_items oi ON oi.order_id = o.i…</code></p><pre>Limit  (cost=28411.55..28411.68 rows=50 width=40)
+  -&gt;  Sort  (cost=28411.55..28506.12 rows=37828 width=40)
+        Sort Key: (sum((oi.quantity * oi.unit_price))) DESC
+        -&gt;  HashAggregate  (cost=26120.31..27239.44 rows=37828 width=40)
+              -&gt;  Hash Join  (cost=4120.00..24980.11 rows=228880 width=24)
+                    Hash Cond: (oi.order_id = o.id)
+                    -&gt;  Seq Scan on order_items oi  (cost=0.00..14120.00 rows=612000 width=16)
+                    -&gt;  Hash  (cost=3800.00..3800.00 rows=25600 width=16)
+                          -&gt;  Seq Scan on orders o  (cost=0.00..3800.00 rows=25600 width=16)
+                                Filter: ((created_at &gt; (now() - &#x27;30 days&#x27;::interval)) AND (status = &#x27;pending&#x27;::text))</pre></details><details><summary>Query 2 — 3301928475612093847</summary><p><code>SELECT u.email, count(s.id) AS sessions FROM users u LEFT JOIN sessions s ON s.user_id = u.id AND s.started_at &gt; now() …</code></p><pre>HashAggregate  (cost=22110.40..23480.10 rows=54880 width=36)
+  -&gt;  Hash Right Join  (cost=810.00..19880.00 rows=444032 width=28)
+        Hash Cond: (s.user_id = u.id)
+        -&gt;  Seq Scan on sessions s  (cost=0.00..15200.00 rows=380000 width=12)
+              Filter: (started_at &gt; (now() - &#x27;7 days&#x27;::interval))
+        -&gt;  Hash  (cost=700.00..700.00 rows=8800 width=24)
+              -&gt;  Seq Scan on users u  (cost=0.00..700.00 rows=8800 width=24)
+                    Filter: (last_seen_at &gt; (now() - &#x27;30 days&#x27;::interval))</pre></details><details><summary>Query 4 — 7766554433221122110</summary><p><code>SELECT date_trunc(&#x27;hour&#x27;, e.ts) AS hour, e.type, count(*) FROM events e WHERE e.tenant_id = $1 AND e.ts &gt; now() - inter…</code></p><pre>Sort  (cost=3120.40..3120.90 rows=200 width=32)
+  -&gt;  GroupAggregate  (cost=2980.00..3112.00 rows=200 width=32)
+        -&gt;  Index Scan using events_tenant_ts_idx on events e  (cost=0.44..2600.00 rows=38500 width=24)
+              Index Cond: ((tenant_id = $1) AND (ts &gt; (now() - &#x27;24 hours&#x27;::interval)))</pre></details><details><summary>Query 5 — -9988776655443322110</summary><p><code>SELECT count(*) FROM orders WHERE status = &#x27;pending&#x27;</code></p><pre>Aggregate  (cost=3412.00..3412.01 rows=1 width=8)
+  -&gt;  Seq Scan on orders  (cost=0.00..3288.00 rows=49600 width=0)
+        Filter: (status = &#x27;pending&#x27;::text)</pre></details>
+
+</body>
+</html>

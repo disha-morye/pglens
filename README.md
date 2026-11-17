@@ -11,7 +11,7 @@ Domain: Data / Database | Stack: Python, psycopg, Jupyter-free CLI
 - [x] M5: Markdown + HTML report rendering (tables, collapsible plans) — `pglens render --format markdown|html`
 - [x] M6: snapshot mode — store baseline, compare next run (regression list) — `pglens snapshot` / `pglens compare` / `pglens regress`
 - [x] M7: test suite green (mocked connection fixtures + real integration test w/ testcontainers optional) — `./venv/bin/pytest -q` (106 passed, 1 skipped w/o Docker)
-- [ ] M8: README with sample report, LICENSE, tag v1.0.0
+- [x] M8: README with sample report, LICENSE, tag v1.0.0 — [`examples/sample_report.md`](examples/sample_report.md) / [`examples/sample_report.html`](examples/sample_report.html) (regenerate via `scripts/make_sample_report.py`)
 
 ## Project description
 
@@ -108,6 +108,21 @@ All `fetch_all` calls go through a statement guard (SELECT/WITH/EXPLAIN/SHOW
 only, comments and string literals stripped before classification) and the
 connection is opened with `default_transaction_read_only=on` plus a
 `statement_timeout`.
+
+## Sample report
+
+A fully rendered example lives in [`examples/sample_report.md`](examples/sample_report.md)
+(and a self-contained HTML version in [`examples/sample_report.html`](examples/sample_report.html)).
+It was produced by feeding a synthetic `pg_stat_statements` snapshot of an
+e-commerce workload (orders, order_items, sessions, events) through the real
+`ingest → rank → advisor → render` pipeline — the Docker daemon was
+unavailable when the sample was cut, so the inputs are synthetic but the
+output format is exactly what `pglens render` emits against a live database.
+Regenerate it any time with:
+
+```bash
+./venv/bin/python scripts/make_sample_report.py
+```
 
 ## Dev
 
